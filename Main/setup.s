@@ -1,14 +1,28 @@
 #include <xc.inc>
-global picsetup, clearscreen, glcdsetup, clearcolumn, timer1_setup
-extrn glcd_write, get_get_glcd_data, glcd_left, glcd_lr, delay_25ms
+global pic_setup, clear_screen, glcd_setup, timer1_setup, adc_setup, sampling_setup
+extrn glcd_write, glcd_data, glcd_left, glcd_lr
+extrn delay_25ms, delay_ms
 
-psect pic,class=CODE,reloc=2
-picsetup:
+psect udata_acs
+
+glcd_screen: ds 1
+glcd_count: ds 1
+
+psect setup,class=CODE,reloc=2
+
+pic_setup:
     clrf BANKMASK(INTCON), A
-    movlw 0x72
-    movwf BANKMASK(OSCCON), A ; 16 MHz internal clock
+    clrf BANKMASK(OSCTUNE), A
+    movlw 0x00
+    movwf BANKMASK(OSCCON), A
 
-    clrf BANKMASK(LATB), A
+
+clock_wait:
+    btfss BANKMASK(OSCCON), 3, A
+    bra clock_wait
+
+    movlw 3
+    call delay_ms
     movlw 0xC0
     movwf BANKMASK(TRISB), A ;GLCD outputs
 
@@ -18,14 +32,8 @@ picsetup:
     bsf BANKMASK(TRISC), 2, A ;signal from LM311
     return
 
-psect udata_acs
-glcd_screen: DS 1
-glcd_count: DS 1
-delay_count: DS 1
-long_count: DS 1
 
-psect glcd,class=CODE,reloc=2
-glcdsetup:
+glcd_setup:
     bsf BANKMASK(LATB),0,A
     bsf BANKMASK(LATB),1,A
     bcf BANKMASK(LATB),2,A
@@ -41,9 +49,13 @@ glcdsetup:
     call glcd_write
     movlw 0xC0 ; start from line 0
     call glcd_write
+    call clear_screen
+    return
 
-    clrf glcd_screen, A ; clear all pages
-clearscreen:
+clear_screen:
+    clrf glcd_screen, A
+
+clear_page:
     movf glcd_screen, W, A
     addlw 0xB8
     call glcd_write
@@ -51,21 +63,54 @@ clearscreen:
     call glcd_write
     movlw 64
     movwf glcd_count, A
-clearcolumn:
+
+clear_column:
     movlw 0
-    call get_glcd_data
+    call glcd_data
     decfsz glcd_count, F, A
-    bra clearcolumn
+    bra clear_column
     incf glcd_screen, F, A
     movlw 8
     cpfseq glcd_screen, A
-    bra clearscreen
+    bra clear_page
     return
 
-psect timer,class=CODE,reloc=2
+
 timer1_setup:
     movlw 0
     movff WREG, T1GCON
     movlw 0x32
     movwf BANKMASK(T1CON), A
+    return
+
+
+adc_setup:
+    bsf TRISA, PORTA_RA0_POSN, A
+    banksel ANCON0
+    bsf ANSEL0
+    movlb 0
+    movlw 0x30         
+    movwf ADCON1, A
+    movlw 0x35         
+    movwf ADCON2, A
+    movlw 0x01        
+    movwf ADCON0, A
+    return
+
+
+sampling_setup:
+    movlw 0x12          
+    movwf T1CON, A
+    movlw 0
+    movff WREG, T1GCON  
+    banksel CCPTMRS1
+    bcf C4TSEL0
+    bcf C4TSEL1      
+    movlb 0
+    clrf CCPR4H, A
+    movlw 250
+    movwf CCPR4L, A
+    movlw 0x0B         
+    movwf CCP4CON, A
+    bcf CCP4IF
     return
