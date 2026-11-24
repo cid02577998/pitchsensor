@@ -28,7 +28,8 @@ count_rises:
     bsf BANKMASK(T1CON), 0, A ;start tmr1
 
 count_loop:
-    btfss BANKMASK(PORTC), 2, A ;check logic level on RC2
+    btfsc BANKMASK(PORTC), 2, A ;check logic level on RC2
+    bra sample_high
     bra sample_low
 
 sample_high:
