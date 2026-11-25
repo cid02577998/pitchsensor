@@ -12,7 +12,7 @@ threshold_l:   ds 1
 threshold_h:   ds 1
 notes_left:    ds 1
 
-psect tuner,class=CODE,reloc=2
+psect tuner_code,class=CODE,reloc=2
 
 find_note:
     movlw 0xFF

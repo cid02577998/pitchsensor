@@ -34,7 +34,6 @@ GLCD_Both:
     bcf BANKMASK(LATB), 1, A
     return
 
-
 GLCD_Send_Byte_I:
     bcf BANKMASK(LATB), 2, A
     bra GLCD_Output_Byte
@@ -92,6 +91,7 @@ GLCD_Set_Page:
     call GLCD_Send_Byte_I
     return
 
+
 GLCD_Write_Message:
     movwf GLCD_counter, A
 GLCD_Loop_message:
@@ -105,7 +105,7 @@ GLCD_Send_Byte_D:
     movwf GLCD_tmp, A
 
     movf GLCD_char_count, W, A
-    xorlw 10
+    xorlw 10; 10 characters fit on the left half
     bnz GLCD_Keep_Left_Half
 
     call GLCD_Right
@@ -195,7 +195,7 @@ GLCD_delay_1us:
     nop
     return
 
-psect gGLCD_font,space=0,class=CONST,delta=1
+psect GLCD_font,space=0,class=CONST,delta=1
 
 GLCD_font_table:
     db 0x00,0x00,0x00,0x00,0x00 ; ASCII 32  

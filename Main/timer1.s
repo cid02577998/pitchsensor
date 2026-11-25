@@ -9,7 +9,7 @@ windows_left: ds 1
 input_high: ds 1
 stable_count: ds 1
 
-psect timer1,class=CODE,reloc=2
+psect timer1_code,class=CODE,reloc=2
 
 count_rises:
     clrf stable_count, A
