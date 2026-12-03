@@ -1,13 +1,15 @@
 #include <xc.inc>
-
+    
 global GLCD_Display_Results
 extrn GLCD_Clear, GLCD_Set_Page, GLCD_Send_Byte_D, GLCD_Write_Message
 extrn rise_count_l, rise_count_h
-extrn note_index, reference_l, reference_h
+extrn note_index
+extrn FFT_freq_l, FFT_freq_h, HARM_status
+
+psect display_message,space=1,class=RAM
+GLCD_message:          ds 16
 
 psect udata_acs
-
-GLCD_message:          ds 16
 GLCD_semitone:         ds 1
 GLCD_octave:           ds 1
 GLCD_letter:           ds 1
@@ -39,7 +41,7 @@ GLCD_Display_Results:
 
     movlw 6
     call GLCD_Set_Page
-    call GLCD_Print_Reference_Line
+    call GLCD_Print_FFT_Line
     return
 
 
@@ -69,16 +71,17 @@ GLCD_Print_Frequency_Line:
     return
 
 
-GLCD_Print_Reference_Line:
-    call GLCD_Print_Reference_Label
+GLCD_Print_FFT_Line:
+    call GLCD_Print_FFT_Label
 
-    movf note_index, W, A
-    xorlw 0xFF
-    bz GLCD_Print_Unknown
+    movf HARM_status, F, A
+    bnz GLCD_FFT_Available
+    goto GLCD_Print_Unknown
 
-    movff reference_l, GLCD_number_l
-    movff reference_h, GLCD_number_h
-    call GLCD_Print_Reference_Number
+GLCD_FFT_Available:
+    movff FFT_freq_l, GLCD_number_l
+    movff FFT_freq_h, GLCD_number_h
+    call GLCD_Print_Number
     call GLCD_Print_Hz
     return
 
@@ -212,13 +215,13 @@ GLCD_Print_Frequency_Label:
     call GLCD_Write_Message
     return
 
-GLCD_Print_Reference_Label:
+GLCD_Print_FFT_Label:
     lfsr 2, GLCD_message
-    movlw 'R'
-    movwf POSTINC2, A
-    movlw 'E'
+    movlw 'F'
     movwf POSTINC2, A
     movlw 'F'
+    movwf POSTINC2, A
+    movlw 'T'
     movwf POSTINC2, A
     movlw ':'
     movwf POSTINC2, A
@@ -286,7 +289,7 @@ GLCD_Read_Note_Spelling:
     movwf BANKMASK(TBLPTRU), A
 
     movf GLCD_semitone, W, A
-    mullw 2 ; offset = GLCD_semitone * 2
+    mullw 2 ;offset = GLCD_semitone * 2
 
     movf BANKMASK(PRODL), W, A
     addwf BANKMASK(TBLPTRL), F, A
@@ -326,21 +329,6 @@ GLCD_Print_Number:
     movwf GLCD_force_digit, A
     call GLCD_Digit_1
     return
-
-GLCD_Print_Reference_Number:
-    clrf GLCD_digits_started, A
-    clrf GLCD_force_digit, A
-    call GLCD_Digit_10000
-    call GLCD_Digit_1000
-    call GLCD_Digit_100
-    movlw 1
-    movwf GLCD_force_digit, A
-    call GLCD_Digit_10
-    movlw '.'
-    call GLCD_Send_Byte_D
-    call GLCD_Digit_1
-    return
-
 
 GLCD_Digit_10000:
     movlw 0x10
@@ -387,7 +375,7 @@ GLCD_Subtract_Again:
     subwf GLCD_number_l, F, A
     movf GLCD_divisor_h, W, A
     subwfb GLCD_number_h, F, A
-    bnc GLCD_Restore_Number; subtraction went below zero
+    bnc GLCD_Restore_Number
 
     incf GLCD_digit, F, A
     bra GLCD_Subtract_Again
@@ -429,5 +417,3 @@ GLCD_note_names:
     db 0x43,0x23 ;  9 C#
     db 0x44,0x20 ; 10 D
     db 0x44,0x23 ; 11 D#
-
-

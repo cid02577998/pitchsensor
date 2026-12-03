@@ -105,7 +105,7 @@ GLCD_Send_Byte_D:
     movwf GLCD_tmp, A
 
     movf GLCD_char_count, W, A
-    xorlw 10; 10 characters fit on the left half
+    xorlw 10
     bnz GLCD_Keep_Left_Half
 
     call GLCD_Right
@@ -149,7 +149,7 @@ GLCD_Loop_font:
     return
 
 GLCD_delay_short:
-    movlw 4
+    movlw 1
     movwf GLCD_cnt_h, A
 GLCD_short_outer:
     movlw 160
