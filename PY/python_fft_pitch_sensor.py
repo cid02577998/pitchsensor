@@ -179,6 +179,8 @@ def main():
     title = fig.suptitle("Waiting for guitar signal...", fontsize=16)
 
     fft_line, = ax_fft.plot([], [])
+    fundamental_line = ax_fft.axvline(0, color="gray", linestyle="--", linewidth=1.5)
+    fundamental_line.set_visible(False)
     ax_fft.set(title="FFT Spectrum", xlabel="Frequency (Hz)", ylabel="Magnitude", xlim=(0, 1600))
     ax_fft.grid(alpha=0.2)
 
@@ -239,6 +241,11 @@ def main():
                     title.set_text(text)
                     visible = frequencies <= 1600
                     fft_line.set_data(frequencies[visible], spectrum[visible])
+                    if math.isfinite(hz):
+                        fundamental_line.set_xdata([hz, hz])
+                        fundamental_line.set_visible(True)
+                    else:
+                        fundamental_line.set_visible(False)
                     ax_fft.set_ylim(0, max(1, float(np.max(spectrum[visible])) * 1.1))
                     dots.set_offsets(np.array(points).reshape(-1, 2))
                     fig.canvas.draw_idle()
