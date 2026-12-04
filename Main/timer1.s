@@ -26,16 +26,16 @@ count_rises:
     movlw 20
     movwf windows_left, A
 
-    bcf BANKMASK(T1CON), 0, A
+    bcf TMR1ON
     movlw 0x3C
-    movwf BANKMASK(TMR1H), A
+    movwf TMR1H, A
     movlw 0xB0
-    movwf BANKMASK(TMR1L), A
-    bcf BANKMASK(PIR1), 0, A
-    bsf BANKMASK(T1CON), 0, A
+    movwf TMR1L, A
+    bcf TMR1IF
+    bsf TMR1ON
 
 count_loop:
-    btfsc BANKMASK(PORTC), 2, A
+    btfsc RC2
     bra sample_high
     bra sample_low
 
@@ -70,19 +70,19 @@ same_level:
     bra check_timer
 
 check_timer:
-    btfss BANKMASK(PIR1), 0, A
+    btfss TMR1IF
     bra count_loop
 
-    bcf BANKMASK(PIR1), 0, A
+    bcf TMR1IF
     movlw 0x3C
-    movwf BANKMASK(TMR1H), A
+    movwf TMR1H, A
     movlw 0xB0
-    movwf BANKMASK(TMR1L), A
+    movwf TMR1L, A
 
     decfsz windows_left, F, A
     bra count_loop
 
-    bcf BANKMASK(T1CON), 0, A
+    bcf TMR1ON
     call count_to_frequency
     return
 

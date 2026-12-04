@@ -62,35 +62,35 @@ ADC_Capture_1024:
     movwf ADC_blocks_left, A
 
 ADC_Start_Timer3:
-    bcf BANKMASK(T3CON), 0, A
-    clrf BANKMASK(T3GCON), A
+    bcf TMR3ON
+    clrf T3GCON, A
     movlw 0x32
-    movwf BANKMASK(T3CON), A
+    movwf T3CON, A
     movlw 0xFF
-    movwf BANKMASK(TMR3H), A
+    movwf TMR3H, A
     movlw 0x06
-    movwf BANKMASK(TMR3L), A
-    bcf BANKMASK(PIR2), 1, A
-    bsf BANKMASK(T3CON), 0, A
+    movwf TMR3L, A
+    bcf TMR3IF
+    bsf TMR3ON
 
 ADC_Wait_Timer3:
-    btfss BANKMASK(PIR2), 1, A
+    btfss TMR3IF
     bra ADC_Wait_Timer3
 
-    bcf BANKMASK(T3CON), 0, A
+    bcf TMR3ON
     movlw 0xFF
-    movwf BANKMASK(TMR3H), A
+    movwf TMR3H, A
     movlw 0x06
-    movwf BANKMASK(TMR3L), A
-    bcf BANKMASK(PIR2), 1, A
-    bsf BANKMASK(T3CON), 0, A
+    movwf TMR3L, A
+    bcf TMR3IF
+    bsf TMR3ON
 
     call ADC_Read
 
-    swapf BANKMASK(ADRESH), W, A
+    swapf ADRESH, W, A
     andlw 0xF0
     movwf ADC_sample, A
-    swapf BANKMASK(ADRESL), W, A
+    swapf ADRESL, W, A
     andlw 0x0F
     iorwf ADC_sample, F, A
     movlw 128
@@ -105,5 +105,5 @@ ADC_Wait_Timer3:
     bra ADC_Wait_Timer3
 
 ADC_Capture_Done:
-    bcf BANKMASK(T3CON), 0, A
+    bcf TMR3ON
     return

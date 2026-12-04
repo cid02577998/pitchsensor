@@ -24,18 +24,19 @@ UART_rx_checksum:       ds 1
 psect uart_code,class=CODE,reloc=2
 
 UART_Setup:
-    bsf SPEN
-    bcf SYNC
-    bsf BRGH
-    bcf TX9
-    bsf TXEN 
-    bsf BRG16
+    bsf SPEN                 ; Enable serial port
+    bcf SYNC                 ; Asynchronous mode
+    bsf BRGH                 ; High-speed BRG
+    bsf BRG16                ; 16-bit BRG
+    bcf TX9                  ; 8-bit data
+    bsf TXEN                 ; Enable transmitter
+    clrf SPBRGH1, A
     movlw 7
     movwf SPBRG1, A
+
     bsf TRISC, PORTC_TX1_POSN, A
-    
-    bsf BANKMASK(TRISC), 7, A
-    bsf BANKMASK(RCSTA1), 4, A
+    bsf TRISC, 7, A
+    bsf CREN
     clrf UART_sequence, A
     clrf HARM_status, A
     clrf FFT_freq_l, A
@@ -56,7 +57,7 @@ UART_Transmit_Byte:
     bra UART_Transmit_Byte
     movwf TXREG1, A
     return
-
+    
 UART_Send_ADC_Frame:
     movlw 'G'
     call UART_Transmit_Byte
@@ -114,21 +115,21 @@ UART_Receive_FFT_Frequency:
     clrf FFT_freq_l, A
     clrf FFT_freq_h, A
 
-    btfss BANKMASK(RCSTA1), 1, A
+    btfss OERR
     bra UART_RX_Start_Timer
-    bcf BANKMASK(RCSTA1), 4, A
-    bsf BANKMASK(RCSTA1), 4, A
+    bcf CREN
+    bsf CREN
 
 UART_RX_Start_Timer:
     movlw 2
     movwf UART_timeout_windows, A
-    bcf BANKMASK(T1CON), 0, A
+    bcf TMR1ON
     movlw 0x3C
-    movwf BANKMASK(TMR1H), A
+    movwf TMR1H, A
     movlw 0xB0
-    movwf BANKMASK(TMR1L), A
-    bcf BANKMASK(PIR1), 0, A
-    bsf BANKMASK(T1CON), 0, A
+    movwf TMR1L, A
+    bcf TMR1IF
+    bsf TMR1ON
 
 UART_RX_Find_Header:
     call UART_Read_Byte
@@ -179,41 +180,41 @@ UART_RX_Find_Header:
     movwf HARM_status, A
 
 UART_RX_Done:
-    bcf BANKMASK(T1CON), 0, A
+    bcf TMR1ON
     return
 
 UART_Read_Byte:
 UART_Byte_Poll:
-    btfsc BANKMASK(RCSTA1), 1, A
+    btfsc OERR
     bra UART_Byte_Reset_Receiver
 
-    btfsc BANKMASK(PIR1), 5, A
+    btfsc RC1IF
     bra UART_Byte_Ready
 
-    btfss BANKMASK(PIR1), 0, A
+    btfss TMR1IF
     bra UART_Byte_Poll
 
-    bcf BANKMASK(PIR1), 0, A
+    bcf TMR1IF
     movlw 0x3C
-    movwf BANKMASK(TMR1H), A
+    movwf TMR1H, A
     movlw 0xB0
-    movwf BANKMASK(TMR1L), A
+    movwf TMR1L, A
     decfsz UART_timeout_windows, F, A
     bra UART_Byte_Poll
-    bcf BANKMASK(STATUS), 0, A
+    bcf STATUS, 0, A
     return
 
 UART_Byte_Reset_Receiver:
-    bcf BANKMASK(RCSTA1), 4, A
-    bsf BANKMASK(RCSTA1), 4, A
+    bcf CREN
+    bsf CREN
     bra UART_Byte_Poll
 
 UART_Byte_Ready:
-    btfsc BANKMASK(RCSTA1), 2, A
+    btfsc FERR
     bra UART_Byte_Discard
-    movf BANKMASK(RCREG1), W, A
-    bsf BANKMASK(STATUS), 0, A
+    movf RCREG1, W, A
+    bsf STATUS, 0, A
     return
 UART_Byte_Discard:
-    movf BANKMASK(RCREG1), W, A
+    movf RCREG1, W, A
     bra UART_Byte_Poll

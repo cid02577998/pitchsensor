@@ -30,11 +30,11 @@ find_note:
 
 start_search:
     movlw low(note_table)
-    movwf BANKMASK(TBLPTRL), A
+    movwf TBLPTRL, A
     movlw high(note_table)
-    movwf BANKMASK(TBLPTRH), A
+    movwf TBLPTRH, A
     movlw low highword(note_table)
-    movwf BANKMASK(TBLPTRU), A
+    movwf TBLPTRU, A
 
     clrf note_index, A
     movlw 49

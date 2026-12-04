@@ -1,5 +1,5 @@
 #include <xc.inc>
-    
+
 extrn pic_setup, GLCD_Setup, timer1_setup
 extrn count_rises, find_note, GLCD_Display_Results
 extrn ADC_Setup, ADC_Capture_512
@@ -33,6 +33,7 @@ Main_Skip_Rise_Count:
     call ADC_Capture_512
     call UART_Send_ADC_Frame
     call UART_Receive_FFT_Frequency
+
     incf Main_count_frames, F, A
     movlw 16
     cpfseq Main_count_frames, A

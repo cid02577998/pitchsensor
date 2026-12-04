@@ -1,11 +1,18 @@
 #include <xc.inc>
-    
+
+; Show a note and compare the two independent measured frequencies.
+; FREQ: Timer1 rise counting on RC2. FFT: estimated fundamental from AN0.
+; Message output uses the FSR2 / POSTINC2 loop taught in Lecture 6.
+; The GLCD_ names reflect our actual graphical display.
+
 global GLCD_Display_Results
 extrn GLCD_Clear, GLCD_Set_Page, GLCD_Send_Byte_D, GLCD_Write_Message
 extrn rise_count_l, rise_count_h
 extrn note_index
 extrn FFT_freq_l, FFT_freq_h, HARM_status
 
+; The message buffer is addressed through FSR2, so it does not
+; need to occupy the limited Access RAM.
 psect display_message,space=1,class=RAM
 GLCD_message:          ds 16
 
@@ -25,6 +32,7 @@ GLCD_force_digit:      ds 1
 psect display_code,class=CODE,reloc=2
 
 GLCD_Display_Results:
+    ; A simple display update: clear once, then write four rows.
     call GLCD_Clear
 
     movlw 0
@@ -260,6 +268,7 @@ GLCD_Print_Hz:
     return
 
 
+; Convert note_index (E2 is 0) to a letter, sharp sign and octave.
 GLCD_Print_Note_Name:
     movff note_index, GLCD_semitone
     movlw 2
@@ -282,21 +291,21 @@ GLCD_Octave_Ready:
 
 GLCD_Read_Note_Spelling:
     movlw low(GLCD_note_names)
-    movwf BANKMASK(TBLPTRL), A
+    movwf TBLPTRL, A
     movlw high(GLCD_note_names)
-    movwf BANKMASK(TBLPTRH), A
+    movwf TBLPTRH, A
     movlw low highword(GLCD_note_names)
-    movwf BANKMASK(TBLPTRU), A
+    movwf TBLPTRU, A
 
     movf GLCD_semitone, W, A
-    mullw 2 ;offset = GLCD_semitone * 2
+    mullw 2 ; offset = GLCD_semitone * 2
 
-    movf BANKMASK(PRODL), W, A
-    addwf BANKMASK(TBLPTRL), F, A
-    movf BANKMASK(PRODH), W, A
-    addwfc BANKMASK(TBLPTRH), F, A
+    movf PRODL, W, A
+    addwf TBLPTRL, F, A
+    movf PRODH, W, A
+    addwfc TBLPTRH, F, A
     movlw 0
-    addwfc BANKMASK(TBLPTRU), F, A
+    addwfc TBLPTRU, F, A
 
     tblrd *+
     movff TABLAT, GLCD_letter
@@ -318,6 +327,8 @@ GLCD_Print_Octave:
     call GLCD_Send_Byte_D
     return
 
+; Convert a 16-bit number to decimal by repeated subtraction.
+; Deliberately straightforward rather than optimised.
 GLCD_Print_Number:
     clrf GLCD_digits_started, A
     clrf GLCD_force_digit, A
@@ -367,6 +378,7 @@ GLCD_Digit_1:
     call GLCD_Print_Decimal_Digit
     return
 
+; Subtract one decimal place repeatedly; restore on underflow.
 GLCD_Print_Decimal_Digit:
     clrf GLCD_digit, A
 
@@ -375,7 +387,7 @@ GLCD_Subtract_Again:
     subwf GLCD_number_l, F, A
     movf GLCD_divisor_h, W, A
     subwfb GLCD_number_h, F, A
-    bnc GLCD_Restore_Number
+    bnc GLCD_Restore_Number; subtraction went below zero
 
     incf GLCD_digit, F, A
     bra GLCD_Subtract_Again

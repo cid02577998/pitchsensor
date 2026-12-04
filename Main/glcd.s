@@ -20,37 +20,37 @@ GLCD_ms_count:      ds 1
 psect GLCD_code,class=CODE,reloc=2
 
 GLCD_Left:
-    bcf BANKMASK(LATB), 0, A
-    bsf BANKMASK(LATB), 1, A
+    bcf LATB, 0, A
+    bsf LATB, 1, A
     return
 
 GLCD_Right:
-    bsf BANKMASK(LATB), 0, A
-    bcf BANKMASK(LATB), 1, A
+    bsf LATB, 0, A
+    bcf LATB, 1, A
     return
 
 GLCD_Both:
-    bcf BANKMASK(LATB), 0, A
-    bcf BANKMASK(LATB), 1, A
+    bcf LATB, 0, A
+    bcf LATB, 1, A
     return
 
 GLCD_Send_Byte_I:
-    bcf BANKMASK(LATB), 2, A
+    bcf LATB, 2, A
     bra GLCD_Output_Byte
 
 GLCD_Send_Pixel_Byte:
-    bsf BANKMASK(LATB), 2, A
+    bsf LATB, 2, A
 
 GLCD_Output_Byte:
-    movwf BANKMASK(LATD), A
+    movwf LATD, A
     call GLCD_Enable
     return
 
 GLCD_Enable:
     call GLCD_delay_1us
-    bsf BANKMASK(LATB), 4, A
+    bsf LATB, 4, A
     call GLCD_delay_1us
-    bcf BANKMASK(LATB), 4, A
+    bcf LATB, 4, A
     call GLCD_delay_short
     return
 
@@ -105,7 +105,7 @@ GLCD_Send_Byte_D:
     movwf GLCD_tmp, A
 
     movf GLCD_char_count, W, A
-    xorlw 10
+    xorlw 10; 10 characters fit on the left half
     bnz GLCD_Keep_Left_Half
 
     call GLCD_Right
@@ -121,24 +121,24 @@ GLCD_Keep_Left_Half:
     mullw 5
 
     movlw low(GLCD_font_table)
-    movwf BANKMASK(TBLPTRL), A
+    movwf TBLPTRL, A
     movlw high(GLCD_font_table)
-    movwf BANKMASK(TBLPTRH), A
+    movwf TBLPTRH, A
     movlw low highword(GLCD_font_table)
-    movwf BANKMASK(TBLPTRU), A
+    movwf TBLPTRU, A
 
-    movf BANKMASK(PRODL), W, A
-    addwf BANKMASK(TBLPTRL), F, A
-    movf BANKMASK(PRODH), W, A
-    addwfc BANKMASK(TBLPTRH), F, A
+    movf PRODL, W, A
+    addwf TBLPTRL, F, A
+    movf PRODH, W, A
+    addwfc TBLPTRH, F, A
     movlw 0
-    addwfc BANKMASK(TBLPTRU), F, A
+    addwfc TBLPTRU, F, A
 
     movlw 5
     movwf GLCD_font_count, A
 GLCD_Loop_font:
     tblrd *+
-    movf BANKMASK(TABLAT), W, A
+    movf TABLAT, W, A
     call GLCD_Send_Pixel_Byte
     decfsz GLCD_font_count, F, A
     bra GLCD_Loop_font
@@ -149,6 +149,8 @@ GLCD_Loop_font:
     return
 
 GLCD_delay_short:
+    ; Fast Mode: 1 outer loop instead of 4 (~4x faster busy delay).
+    ; Still many microseconds per GLCD Enable pulse at 64 MHz.
     movlw 1
     movwf GLCD_cnt_h, A
 GLCD_short_outer:
