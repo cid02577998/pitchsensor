@@ -1,6 +1,6 @@
 #include <xc.inc>
 
-global UART_Setup, UART_Transmit_Message, UART_Transmit_Byte
+global UART_Setup, UART_Transmit_Byte
 global UART_Send_ADC_Frame, UART_Receive_FFT_Frequency
 global FFT_freq_l, FFT_freq_h, HARM_status
 extrn ADC_samples, rise_count_l, rise_count_h, note_index
@@ -13,13 +13,10 @@ HARM_status:		ds 1
 UART_counter:           ds 1
 UART_blocks_left:       ds 1
 UART_sequence:          ds 1
-UART_last_sequence:     ds 1
 UART_checksum:          ds 1
 UART_timeout_windows:   ds 1
-UART_rx_sequence:       ds 1
 UART_rx_low:            ds 1
 UART_rx_high:           ds 1
-UART_rx_checksum:       ds 1
 
 psect uart_code,class=CODE,reloc=2
 
@@ -32,34 +29,25 @@ UART_Setup:
     bsf TXEN                 ; Enable transmitter
     clrf SPBRGH1, A
     movlw 7
-    movwf SPBRG1, A
+    movwf SPBRG1, A ; 2 Mbaud at 64 MHz
 
     bsf TRISC, PORTC_TX1_POSN, A
-    bsf TRISC, 7, A
-    bsf CREN
-    clrf UART_sequence, A
-    clrf HARM_status, A
+    bsf TRISC, 7, A ; Set RC7 as RX input
+    bsf CREN ; Enable continuous reception
+    clrf UART_sequence, A ; Start frame numbering at zero
+    clrf HARM_status, A ; Clear the valid FFT flag
     clrf FFT_freq_l, A
     clrf FFT_freq_h, A
     return
 
-UART_Transmit_Message:
-    movwf UART_counter, A
-UART_Loop_message:
-    movf POSTINC2, W, A
-    call UART_Transmit_Byte
-    decfsz UART_counter, F, A
-    bra UART_Loop_message
-    return
-
 UART_Transmit_Byte:
-    btfss TX1IF
+    btfss TX1IF ;Wait for space in TXREG1
     bra UART_Transmit_Byte
-    movwf TXREG1, A
+    movwf TXREG1, A ;Send the byte
     return
     
-UART_Send_ADC_Frame:
-    movlw 'G'
+UART_Send_ADC_Frame: ;Build and send the ADC packet
+    movlw 'G' ;Start the GTUN header
     call UART_Transmit_Byte
     movlw 'T'
     call UART_Transmit_Byte
@@ -68,61 +56,55 @@ UART_Send_ADC_Frame:
     movlw 'N'
     call UART_Transmit_Byte
 
-    movlw 1
+    movlw 1 ;Packet version
     call UART_Transmit_Byte
-    movff UART_sequence, UART_last_sequence
     movf UART_sequence, W, A
     call UART_Transmit_Byte
-    incf UART_sequence, F, A
+    incf UART_sequence, F, A ;Increment the frame number
 
-    movlw 0x40
+    movlw 0x40 ;Sample rate low byte (8000 Hz)
     call UART_Transmit_Byte
-    movlw 0x1F
+    movlw 0x1F ;Sample rate high byte
     call UART_Transmit_Byte
-    movlw 0x00
+    movlw 0x00 ;Sample count low byte
     call UART_Transmit_Byte
-    movlw 0x02
+    movlw 0x02 ;Sample count high byte (512 samples)
     call UART_Transmit_Byte
 
-    movf rise_count_l, W, A
+    movf rise_count_l, W, A ;Send rise count frequency
     call UART_Transmit_Byte
     movf rise_count_h, W, A
     call UART_Transmit_Byte
-    movf note_index, W, A
+    movf note_index, W, A ;Send the note index
     call UART_Transmit_Byte
 
     clrf UART_checksum, A
-    lfsr 2, ADC_samples
+    lfsr 2, ADC_samples ;Point FSR2 to the ADC buffer
     movlw 2
-    movwf UART_blocks_left, A
+    movwf UART_blocks_left, A ;Send two blocks of 256 bytes
 UART_Next_Block:
     clrf UART_counter, A
 UART_Send_Sample:
     movf POSTINC2, W, A
-    xorwf UART_checksum, F, A
+    xorwf UART_checksum, F, A ;Update the checksum
     call UART_Transmit_Byte
     decfsz UART_counter, F, A
     bra UART_Send_Sample
     decfsz UART_blocks_left, F, A
     bra UART_Next_Block
 
-    movf UART_checksum, W, A
+    movf UART_checksum, W, A ;Send the final checksum
     call UART_Transmit_Byte
     return
 
-UART_Receive_FFT_Frequency:
+UART_Receive_FFT_Frequency: ;Wait for the reply from Python
     clrf HARM_status, A
     clrf FFT_freq_l, A
     clrf FFT_freq_h, A
 
-    btfss OERR
-    bra UART_RX_Start_Timer
-    bcf CREN
-    bsf CREN
-
-UART_RX_Start_Timer:
+    ;Start the reply timeout
     movlw 2
-    movwf UART_timeout_windows, A
+    movwf UART_timeout_windows, A ;Allow two timer windows
     bcf TMR1ON
     movlw 0x3C
     movwf TMR1H, A
@@ -133,65 +115,52 @@ UART_RX_Start_Timer:
 
 UART_RX_Find_Header:
     call UART_Read_Byte
-    bnc UART_RX_Done
+    bnc UART_RX_Done ;Stop if the read timed out
     xorlw 'F'
     bnz UART_RX_Find_Header
 
     call UART_Read_Byte
-    bnc UART_RX_Done
+    bnc UART_RX_Done ;Stop if the read timed out
     xorlw 'F'
     bnz UART_RX_Find_Header
 
-    call UART_Read_Byte
+    call UART_Read_Byte ;Read and ignore the sequence byte
     bnc UART_RX_Done
-    movwf UART_rx_sequence, A
-
-    call UART_Read_Byte
-    bnc UART_RX_Done
-    movwf UART_rx_low, A
 
     call UART_Read_Byte
     bnc UART_RX_Done
-    movwf UART_rx_high, A
+    movwf UART_rx_low, A ;Read the FFT frequency low byte
 
     call UART_Read_Byte
     bnc UART_RX_Done
-    movwf UART_rx_checksum, A
+    movwf UART_rx_high, A ;Read the FFT frequency high byte
 
-    movf UART_last_sequence, W, A
-    cpfseq UART_rx_sequence, A
-    bra UART_RX_Find_Header
-
-    movf UART_rx_sequence, W, A
-    xorwf UART_rx_low, W, A
-    xorwf UART_rx_high, W, A
-    xorlw 0xA5
-    xorwf UART_rx_checksum, W, A
-    bnz UART_RX_Find_Header
+    call UART_Read_Byte ;Read and ignore the checksum byte
+    bnc UART_RX_Done
 
     movf UART_rx_low, W, A
     andwf UART_rx_high, W, A
     xorlw 0xFF
-    bz UART_RX_Done
+    bz UART_RX_Done ;no valid frequency
 
-    movff UART_rx_low, FFT_freq_l
+    movff UART_rx_low, FFT_freq_l ;Save the received frequency
     movff UART_rx_high, FFT_freq_h
     movlw 1
-    movwf HARM_status, A
+    movwf HARM_status, A ;Mark the FFT result as valid
 
-UART_RX_Done:
+UART_RX_Done: ;Stop the timeout timer
     bcf TMR1ON
     return
 
-UART_Read_Byte:
+UART_Read_Byte: ;Wait for one received byte
 UART_Byte_Poll:
     btfsc OERR
     bra UART_Byte_Reset_Receiver
 
-    btfsc RC1IF
+    btfsc RC1IF ;Check if a byte has arrived
     bra UART_Byte_Ready
 
-    btfss TMR1IF
+    btfss TMR1IF ;Check if the timer has overflowed
     bra UART_Byte_Poll
 
     bcf TMR1IF
@@ -199,22 +168,17 @@ UART_Byte_Poll:
     movwf TMR1H, A
     movlw 0xB0
     movwf TMR1L, A
-    decfsz UART_timeout_windows, F, A
+    decfsz UART_timeout_windows, F, A ;Wait until both windows have passed
     bra UART_Byte_Poll
-    bcf STATUS, 0, A
+    bcf STATUS, 0, A ;Clear Carry if no byte arrived
     return
 
-UART_Byte_Reset_Receiver:
+UART_Byte_Reset_Receiver: ;Reset the receiver after an overrun
     bcf CREN
     bsf CREN
     bra UART_Byte_Poll
 
 UART_Byte_Ready:
-    btfsc FERR
-    bra UART_Byte_Discard
     movf RCREG1, W, A
-    bsf STATUS, 0, A
+    bsf STATUS, 0, A ;Set Carry when a byte is read
     return
-UART_Byte_Discard:
-    movf RCREG1, W, A
-    bra UART_Byte_Poll

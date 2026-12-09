@@ -15,20 +15,15 @@ notes_left:    ds 1
 psect tuner_code,class=CODE,reloc=2
 
 find_note:
-    movlw 0xFF
-    movwf note_index, A
-    clrf reference_l, A
-    clrf reference_h, A
-
     movf rise_count_h, W, A
     bnz start_search
 
-    movlw 81
+    movlw 81 ;Reject frequencies below 81 Hz
     subwf rise_count_l, W, A
     bnc invalid_note
 
 
-start_search:
+start_search: ;Point TBLPTR to the lookup table
     movlw low(note_table)
     movwf TBLPTRL, A
     movlw high(note_table)
@@ -37,11 +32,11 @@ start_search:
     movwf TBLPTRU, A
 
     clrf note_index, A
-    movlw 49
+    movlw 49 ;49 notes from E2 to E6
     movwf notes_left, A
 
 
-read_next_note:
+read_next_note: ;Read the upper frequency limit
     tblrd *+
     movff TABLAT, threshold_l
     tblrd *+
@@ -59,21 +54,20 @@ compare_low_byte:
     subwf rise_count_l, W, A ;measured low - threshold low
     bnc note_found ;measured low is smaller
     bz note_found ;measured low is equal
-    bra skip_note ;measured low is larger
 
 
-skip_note:
+skip_note: ;Skip the two reference bytes
     tblrd *+
     tblrd *+
 
-    incf note_index, F, A
+    incf note_index, F, A ;Move to the next note
     decfsz notes_left, F, A
     bra read_next_note
 
     bra invalid_note ;if measured note is above E6
 
 
-note_found:
+note_found: ;Read the reference frequency
     tblrd *+
     movff TABLAT, reference_l
     tblrd *+
@@ -81,7 +75,7 @@ note_found:
     return
 
 
-invalid_note:
+invalid_note: ;Clear the result if no note is found
     movlw 0xFF
     movwf note_index, A
     clrf reference_l, A
